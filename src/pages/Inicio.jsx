@@ -1,5 +1,5 @@
-// Pantalla Inicio / Catálogo: lista los productos que vienen del back-end y permite buscar,
-// editar, eliminar y ordenar. Usa useState (datos) y useEffect (cargar al iniciar).
+// Pantalla Inicio / Catálogo: lista los productos que vienen de la API y permite buscar y ordenar.
+// GA8: editar y eliminar solo para el Administrador (lo decide la sesión).
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar.jsx';
@@ -13,10 +13,12 @@ import usarMensaje from '../utils/usarMensaje.js';
 import { listarProductos, eliminarProducto } from '../services/productoService.js';
 import { guardarProductoElegido } from '../services/pedidoService.js';
 import { mensajeDeError } from '../services/api.js';
+import { usarSesion } from '../context/SesionContext.jsx';
 
 function Inicio() {
   usarClaseCuerpo('pg-inicio');
   const navigate = useNavigate();
+  const { esAdmin } = usarSesion();
   const location = useLocation();
   const [productos, setProductos] = useState([]);
   const [busqueda, setBusqueda] = useState('');
@@ -44,14 +46,14 @@ function Inicio() {
   // Si venimos del formulario de productos, muestra el mensaje de éxito que nos mandó.
   useEffect(() => {
     if (location.state && location.state.mensaje) {
-      mostrarMensaje(location.state.mensaje, 'ok');
+      mostrarMensaje(location.state.mensaje, location.state.tipo || 'ok');
       navigate('/', { replace: true, state: null });
     }
   }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function ordenar(producto) {
     guardarProductoElegido(producto);
-    navigate('/realizar-pedido');
+    navigate(`/realizar-pedido?producto=${producto.idProducto}`);
   }
 
   async function eliminar(producto) {
@@ -80,6 +82,7 @@ function Inicio() {
           <TarjetaProducto
             key={producto.idProducto}
             producto={producto}
+            esAdmin={esAdmin}
             onOrdenar={ordenar}
             onEliminar={eliminar}
           />

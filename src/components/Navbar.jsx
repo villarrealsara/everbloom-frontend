@@ -1,11 +1,19 @@
-// Componente Navbar: barra de menú de arriba con botón de hamburguesa para el celular.
-// Usa el estado "abierto" (useState) para mostrar u ocultar el menú.
+// Componente Navbar: menú de arriba. GA8: muestra opciones según la sesión y el rol.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { usarSesion } from '../context/SesionContext.jsx';
 
 function Navbar({ activo = 'inicio' }) {
   const [abierto, setAbierto] = useState(false);
+  const { usuario, esAdmin, salir } = usarSesion();
+  const navigate = useNavigate();
   const cerrar = () => setAbierto(false);
+  const clase = (nombre) => (activo === nombre ? 'active' : '');
+
+  function cerrarSesion() {
+    salir();
+    navigate('/', { state: { mensaje: 'Cerraste sesión. ¡Vuelve pronto!' } });
+  }
 
   return (
     <nav className="navbar" aria-label="Menú principal">
@@ -23,11 +31,18 @@ function Navbar({ activo = 'inicio' }) {
         <span></span><span></span><span></span>
       </button>
       <ul className={`navbar-links${abierto ? ' open' : ''}`} id="navLinks" onClick={cerrar}>
-        <li><Link to="/" className={activo === 'inicio' ? 'active' : ''}>Inicio</Link></li>
-        <li><Link to="/">Catálogo</Link></li>
-        <li><Link to="/productos/nuevo">Nuevo producto</Link></li>
-        <li><Link to="/pedido-confirmado">Mis Pedidos</Link></li>
-        <li><Link to="/login">Perfil</Link></li>
+        <li><Link to="/" className={clase('inicio')}>Catálogo</Link></li>
+        {esAdmin && <li><Link to="/productos/nuevo" className={clase('nuevo')}>Nuevo producto</Link></li>}
+        {usuario && <li><Link to="/pedidos" className={clase('pedidos')}>{esAdmin ? 'Pedidos' : 'Mis pedidos'}</Link></li>}
+        {esAdmin && <li><Link to="/reportes" className={clase('reportes')}>Reporte</Link></li>}
+        {usuario ? (
+          <>
+            <li><span className="navbar-usuario">Hola, {usuario.nombres} ({usuario.rol})</span></li>
+            <li><button type="button" className="navbar-salir" onClick={cerrarSesion}>Cerrar sesión</button></li>
+          </>
+        ) : (
+          <li><Link to="/login" className={clase('login')}>Iniciar sesión</Link></li>
+        )}
       </ul>
     </nav>
   );

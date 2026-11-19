@@ -1,4 +1,5 @@
-// Pantalla Producto (nuevo / editar): formulario conectado al back-end para el CRUD.
+// Pantalla Producto (nuevo / editar): formulario conectado a la API para el CRUD.
+// GA8: solo entra el Administrador (RutaProtegida) y se maneja el inventario (cantidad).
 // Si la dirección trae un :id (/productos/5/editar) carga el producto y actualiza (PUT);
 // si no, crea uno nuevo (POST). Hooks: useState, useEffect, useParams y useNavigate.
 import { useState, useEffect } from 'react';
@@ -10,10 +11,10 @@ import usarClaseCuerpo from '../utils/usarClaseCuerpo.js';
 import usarMensaje from '../utils/usarMensaje.js';
 import { formatearPrecio } from '../utils/validaciones.js';
 import { listarCategorias } from '../services/categoriaService.js';
-import { obtenerProducto, crearProducto, actualizarProducto } from '../services/productoService.js';
+import { obtenerProducto, crearProducto, actualizarProducto, cambiarInventario } from '../services/productoService.js';
 import { mensajeDeError } from '../services/api.js';
 
-const VACIO = { nombreProducto: '', idCategoria: '', precio: '', descripcion: '', estadoProducto: true };
+const VACIO = { nombreProducto: '', idCategoria: '', precio: '', descripcion: '', estadoProducto: true, cantidad: '0' };
 
 function ProductoFormulario() {
   usarClaseCuerpo('pg-pedido');
@@ -39,6 +40,7 @@ function ProductoFormulario() {
           precio: String(p.precio),
           descripcion: p.descripcion || '',
           estadoProducto: p.estadoProducto,
+          cantidad: String(p.cantidad ?? 0),
         }))
         .catch((e) => {
           mostrarMensaje(mensajeDeError(e), 'error');
@@ -56,6 +58,7 @@ function ProductoFormulario() {
       nombreProducto: datos.nombreProducto.trim() === '' ? 'Escribe el nombre del producto.' : '',
       idCategoria: datos.idCategoria === '' ? 'Elige una categoría.' : '',
       precio: datos.precio === '' || Number(datos.precio) < 0 ? 'Escribe un precio mayor o igual a cero.' : '',
+      cantidad: !Number.isInteger(Number(datos.cantidad)) || Number(datos.cantidad) < 0 ? 'La cantidad debe ser un número entero mayor o igual a cero.' : '',
     };
     setErrores(nuevos);
     return Object.values(nuevos).every((x) => x === '');
@@ -78,8 +81,9 @@ function ProductoFormulario() {
     try {
       if (editando) {
         await actualizarProducto(id, producto);
+        await cambiarInventario(id, Number(datos.cantidad));
       } else {
-        await crearProducto(producto);
+        await crearProducto({ ...producto, cantidad: Number(datos.cantidad) });
       }
       navigate('/', { state: { mensaje: editando ? 'Los cambios se guardaron correctamente.' : 'El producto se guardó correctamente.' } });
     } catch (error) {
@@ -135,6 +139,8 @@ function ProductoFormulario() {
             <CampoFormulario id="descripcion" tipo="textarea" etiqueta="Descripción" rows={3}
               placeholder="Descripción del producto" valor={datos.descripcion}
               onCambio={cambiar('descripcion')} />
+            <CampoFormulario id="cantidad" tipo="number" etiqueta="Cantidad en inventario *" min="0" step="1"
+              valor={datos.cantidad} onCambio={cambiar('cantidad')} error={errores.cantidad} />
             {editando && (
               <div className="form-group casilla">
                 <input
@@ -159,7 +165,7 @@ function ProductoFormulario() {
         <Link className="btn btn-outline" to="/">Atrás</Link>
       </div>
       <div className="order-footer">
-        2024 - Everbloom © — Política de Privacidad · Términos y Condiciones
+        2026 - Everbloom © — Política de Privacidad · Términos y Condiciones
       </div>
       <Mensaje mensaje={mensaje} />
     </>

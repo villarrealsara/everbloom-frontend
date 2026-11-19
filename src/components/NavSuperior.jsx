@@ -1,8 +1,9 @@
-// Componente NavSuperior: encabezado sencillo de las pantallas "Pedido confirmado" y "404".
-// Props: subtitulo (texto pequeño bajo el logo, opcional)
+// Componente NavSuperior: encabezado sencillo de las pantallas de pedido y 404.
 import { Link } from 'react-router-dom';
+import { usarSesion } from '../context/SesionContext.jsx';
 
 function NavSuperior({ subtitulo }) {
+  const { usuario } = usarSesion();
   return (
     <div className="top-nav">
       {subtitulo ? (
@@ -11,9 +12,8 @@ function NavSuperior({ subtitulo }) {
         <span className="brand">EverBloom</span>
       )}
       <nav>
-        <Link to="/">Inicio</Link>
         <Link to="/">Catálogo</Link>
-        {!subtitulo && <Link to="/pedido-confirmado" aria-current="page">Pedidos</Link>}
+        {usuario && <Link to="/pedidos">Pedidos</Link>}
       </nav>
     </div>
   );
