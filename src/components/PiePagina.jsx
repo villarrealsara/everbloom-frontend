@@ -4,7 +4,7 @@ function PiePagina({ clase = 'footer' }) {
   const Etiqueta = clase === 'footer' ? 'footer' : 'div';
   return (
     <Etiqueta className={clase}>
-      2024 - Everbloom © — Política de Privacidad · Términos y Condiciones
+      2026 - Everbloom © — Política de Privacidad · Términos y Condiciones
     </Etiqueta>
   );
 }

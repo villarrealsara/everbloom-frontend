@@ -1,7 +1,7 @@
 {
   "name": "everbloom-frontend",
   "version": "1.0.0",
-  "description": "EVERBLOOM - Front-end en React (GA7-220501096-AA4-EV03)",
+  "description": "EVERBLOOM - Front-end en React (GA8-220501096-AA1 integrado con la API)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
