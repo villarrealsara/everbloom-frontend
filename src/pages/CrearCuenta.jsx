@@ -1,4 +1,4 @@
-// Pantalla Crear cuenta. Valida el formulario de registro (el registro real queda para el módulo de usuarios).
+// Pantalla Crear cuenta. GA8: el registro se guarda en MySQL con la API (/api/auth/registro).
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import CampoFormulario from '../components/CampoFormulario.jsx';
@@ -8,6 +8,8 @@ import usarMensaje from '../utils/usarMensaje.js';
 import {
   validarObligatorio, validarCorreo, validarTelefono, validarClave, validarIgual,
 } from '../utils/validaciones.js';
+import { registrar } from '../services/authService.js';
+import { mensajeDeError } from '../services/api.js';
 import imagenRegistro from '../assets/img/flores-crear-cuenta.jpg';
 
 const VACIO = { nombre: '', apellido: '', email: '', telefono: '', password: '', confirm: '' };
@@ -17,6 +19,7 @@ function CrearCuenta() {
   const navigate = useNavigate();
   const [datos, setDatos] = useState(VACIO);
   const [errores, setErrores] = useState({});
+  const [enviando, setEnviando] = useState(false);
   const [mensaje, mostrarMensaje] = usarMensaje();
 
   const cambiar = (campo) => (e) => setDatos({ ...datos, [campo]: e.target.value });
@@ -34,14 +37,27 @@ function CrearCuenta() {
     return Object.values(nuevos).every((x) => x === '');
   }
 
-  function enviar(e) {
+  async function enviar(e) {
     e.preventDefault();
     if (!validar()) {
       mostrarMensaje('Revisa los campos marcados en rojo.', 'error');
       return;
     }
-    mostrarMensaje('Cuenta creada correctamente. Ahora inicia sesión.', 'ok');
-    setTimeout(() => navigate('/login'), 1200);
+    setEnviando(true);
+    try {
+      await registrar({
+        nombres: datos.nombre.trim(),
+        apellidos: datos.apellido.trim(),
+        correo: datos.email.trim(),
+        contrasena: datos.password,
+        telefono: datos.telefono.trim(),
+      });
+      navigate('/login', { state: { aviso: 'Cuenta creada correctamente. Ahora inicia sesión.' } });
+    } catch (error) {
+      // Por ejemplo 409: "Ya existe un usuario registrado con ese correo."
+      mostrarMensaje(mensajeDeError(error), 'error');
+      setEnviando(false);
+    }
   }
 
   return (
@@ -72,7 +88,9 @@ function CrearCuenta() {
               <CampoFormulario id="confirm" tipo="password" etiqueta="Confirmar contraseña *"
                 placeholder="Repite la contraseña" valor={datos.confirm}
                 onCambio={cambiar('confirm')} error={errores.confirm} />
-              <button type="submit" className="btn btn-primary">Registrarse</button>
+              <button type="submit" className="btn btn-primary" disabled={enviando}>
+                {enviando ? 'Registrando…' : 'Registrarse'}
+              </button>
             </form>
             <p className="register-back">
               ¿Ya tienes cuenta? <Link to="/login">Iniciar sesión</Link>
