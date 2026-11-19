@@ -1,48 +1,80 @@
-// Pantalla Realizar pedido: resumen del producto elegido y formulario con los datos de entrega.
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+// Pantalla Realizar pedido. GA8: el pedido se guarda de verdad en MySQL con la API (POST /api/pedidos).
+// Se elige cantidad, empaque, color y mensaje de la tarjeta; el servidor calcula el total
+// y descuenta el inventario dentro de una transacción.
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import EncabezadoPedido from '../components/EncabezadoPedido.jsx';
 import CampoFormulario from '../components/CampoFormulario.jsx';
 import Mensaje from '../components/Mensaje.jsx';
 import usarClaseCuerpo from '../utils/usarClaseCuerpo.js';
 import usarMensaje from '../utils/usarMensaje.js';
-import { validarObligatorio, validarCorreo, validarTelefono, formatearPrecio } from '../utils/validaciones.js';
-import { leerPedido, guardarPedido } from '../services/pedidoService.js';
+import { formatearPrecio } from '../utils/validaciones.js';
+import { obtenerProducto } from '../services/productoService.js';
+import { listarEmpaques, crearPedido, leerProductoElegido } from '../services/pedidoService.js';
+import { mensajeDeError } from '../services/api.js';
+import { usarSesion } from '../context/SesionContext.jsx';
 
 function RealizarPedido() {
   usarClaseCuerpo('pg-pedido');
   const navigate = useNavigate();
-  const pedido = leerPedido();
-  const producto = pedido.producto || 'Ramo Premium Everbloom';
-  const precio = formatearPrecio(pedido.precio ?? 45000);
-  const [datos, setDatos] = useState({ nombre: '', email: '', telefono: '', direccion: '' });
+  const [parametros] = useSearchParams();
+  const { usuario } = usarSesion();
+  const idProducto = parametros.get('producto') || leerProductoElegido();
+  const [producto, setProducto] = useState(null);
+  const [empaques, setEmpaques] = useState([]);
+  const [datos, setDatos] = useState({ cantidad: '1', idEmpaque: '', color: '', mensajeTarjeta: '' });
   const [errores, setErrores] = useState({});
+  const [enviando, setEnviando] = useState(false);
   const [mensaje, mostrarMensaje] = usarMensaje();
+
+  // Al iniciar: trae el producto elegido (con su inventario) y la lista de empaques.
+  useEffect(() => {
+    if (!idProducto) {
+      navigate('/', { replace: true, state: { mensaje: 'Primero elige un producto del catálogo.', tipo: 'info' } });
+      return;
+    }
+    obtenerProducto(idProducto)
+      .then(setProducto)
+      .catch((e) => mostrarMensaje(mensajeDeError(e), 'error'));
+    listarEmpaques().then(setEmpaques).catch(() => setEmpaques([]));
+  }, [idProducto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cambiar = (campo) => (e) => setDatos({ ...datos, [campo]: e.target.value });
 
-  function enviar(e) {
-    e.preventDefault();
+  const cantidad = Number(datos.cantidad) || 0;
+  const empaque = empaques.find((x) => String(x.idEmpaque) === datos.idEmpaque);
+  const subtotal = producto ? Number(producto.precio) * cantidad : 0;
+  const disponibles = producto ? Number(producto.cantidad) : 0;
+
+  function validar() {
     const nuevos = {
-      nombre: validarObligatorio(datos.nombre, 'tu nombre completo'),
-      email: validarCorreo(datos.email),
-      telefono: validarTelefono(datos.telefono),
-      direccion: validarObligatorio(datos.direccion, 'la dirección de entrega'),
+      cantidad: !Number.isInteger(cantidad) || cantidad < 1
+        ? 'La cantidad debe ser un número entero mayor a cero.'
+        : cantidad > disponibles ? `Solo hay ${disponibles} disponibles.` : '',
+      mensajeTarjeta: datos.mensajeTarjeta.length > 255 ? 'El mensaje debe tener máximo 255 caracteres.' : '',
     };
     setErrores(nuevos);
-    if (Object.values(nuevos).some((x) => x !== '')) {
+    return Object.values(nuevos).every((x) => x === '');
+  }
+
+  async function enviar(e) {
+    e.preventDefault();
+    if (!validar()) {
       mostrarMensaje('Revisa los campos marcados en rojo.', 'error');
       return;
     }
-    guardarPedido(datos);
-    mostrarMensaje('Pedido realizado. Te llevamos a la confirmación.', 'ok');
-    setTimeout(() => navigate('/pedido-confirmado'), 900);
-  }
-
-  function cancelar() {
-    if (window.confirm('¿Deseas cancelar el pedido?')) {
-      mostrarMensaje('Pedido cancelado.', 'info');
-      setTimeout(() => navigate('/'), 600);
+    const item = { idProducto: producto.idProducto, cantidad };
+    if (datos.idEmpaque) item.idEmpaque = Number(datos.idEmpaque);
+    if (datos.color.trim()) item.color = datos.color.trim();
+    if (datos.mensajeTarjeta.trim()) item.mensajeTarjeta = datos.mensajeTarjeta.trim();
+    setEnviando(true);
+    try {
+      const pedido = await crearPedido([item]);
+      navigate(`/pedidos/${pedido.idPedido}`, { state: { nuevo: true } });
+    } catch (error) {
+      // Por ejemplo 409: "No hay suficiente inventario..."
+      mostrarMensaje(mensajeDeError(error), 'error');
+      setEnviando(false);
     }
   }
 
@@ -50,21 +82,28 @@ function RealizarPedido() {
     <>
       <EncabezadoPedido
         titulo="Realizar Pedido"
-        texto="Completa los datos a continuación para confirmar tu pedido. Nos aseguraremos de que tu entrega llegue a tiempo."
+        texto="Elige la cantidad y personaliza tu regalo. El total y la disponibilidad los confirma el sistema al guardar."
       />
       <div className="order-body">
         <div className="order-summary">
-          <h2>Resumen de tu pedido y datos de entrega.</h2>
+          <h2>Resumen de tu pedido.</h2>
           <div className="summary-item">
-            <p>🌷 <span id="sumProducto">{producto}</span></p>
-            <span className="link">Cantidad: 1 — <strong id="sumPrecio">{precio}</strong></span>
+            <p>🌷 {producto ? producto.nombreProducto : 'Cargando…'}</p>
+            <span className="link">
+              {producto ? `${formatearPrecio(producto.precio)} c/u · Disponibles: ${disponibles}` : ''}
+            </span>
           </div>
           <hr className="summary-divider" />
           <div className="summary-item">
-            <p>Total a pagar:</p>
-            <span className="link"><strong id="sumTotal">{precio}</strong> (envío incluido)</span>
+            <p>Subtotal ({cantidad || 0} und.):</p>
+            <span className="link"><strong>{formatearPrecio(subtotal)}</strong></span>
+            {empaque && <span className="link">Empaque: {empaque.nombreEmpaque}</span>}
           </div>
           <hr className="summary-divider" />
+          <div className="summary-item">
+            <p>Cliente:</p>
+            <span className="link">{usuario.nombres} {usuario.apellidos} · {usuario.correo}</span>
+          </div>
           <div className="summary-item">
             <p>Fecha de entrega:</p>
             <span className="link">Estimada: 3–5 días hábiles</span>
@@ -72,30 +111,33 @@ function RealizarPedido() {
         </div>
         <div className="order-form-box">
           <form noValidate onSubmit={enviar}>
-            <CampoFormulario id="clienteName" etiqueta="Nombre completo del cliente"
-              placeholder="Nombre completo del cliente" valor={datos.nombre}
-              onCambio={cambiar('nombre')} error={errores.nombre} />
-            <CampoFormulario id="clienteEmail" tipo="email" etiqueta="Correo electrónico"
-              placeholder="Correo electrónico" valor={datos.email}
-              onCambio={cambiar('email')} error={errores.email} />
-            <CampoFormulario id="clienteTel" tipo="tel" etiqueta="Número de teléfono"
-              placeholder="Ej: 3001234567" valor={datos.telefono}
-              onCambio={cambiar('telefono')} error={errores.telefono} />
-            <CampoFormulario id="clienteDir" tipo="textarea" etiqueta="Dirección de entrega completa"
-              placeholder="Dirección de entrega completa" valor={datos.direccion}
-              onCambio={cambiar('direccion')} error={errores.direccion} />
+            <CampoFormulario id="cantidad" tipo="number" etiqueta="Cantidad *" min="1" step="1"
+              valor={datos.cantidad} onCambio={cambiar('cantidad')} error={errores.cantidad} />
+            <CampoFormulario id="idEmpaque" tipo="select" etiqueta="Empaque de regalo"
+              valor={datos.idEmpaque} onCambio={cambiar('idEmpaque')}>
+              <option value="">Sin empaque</option>
+              {empaques.map((x) => (
+                <option key={x.idEmpaque} value={x.idEmpaque}>
+                  {x.nombreEmpaque} (+{formatearPrecio(x.precioExtra)})
+                </option>
+              ))}
+            </CampoFormulario>
+            <CampoFormulario id="color" etiqueta="Color preferido" placeholder="Ej: Rojo"
+              maxLength={50} valor={datos.color} onCambio={cambiar('color')} />
+            <CampoFormulario id="mensajeTarjeta" tipo="textarea" etiqueta="Mensaje para la tarjeta"
+              placeholder="Ej: Feliz cumpleaños" valor={datos.mensajeTarjeta}
+              onCambio={cambiar('mensajeTarjeta')} error={errores.mensajeTarjeta} />
             <div className="order-actions">
-              <button type="button" className="btn btn-outline" onClick={cancelar}>Cancelar pedido</button>
-              <button type="submit" className="btn btn-primary">Confirmar pedido</button>
+              <button type="button" className="btn btn-outline" onClick={() => navigate('/')}>Cancelar pedido</button>
+              <button type="submit" className="btn btn-primary" disabled={!producto || enviando}>
+                {enviando ? 'Guardando…' : 'Confirmar pedido'}
+              </button>
             </div>
           </form>
         </div>
       </div>
-      <div className="btn-back">
-        <button type="button" className="btn btn-outline" onClick={() => navigate(-1)}>Atrás</button>
-      </div>
       <div className="order-footer">
-        2024 - Everbloom © — Política de Privacidad · Términos y Condiciones
+        2026 - Everbloom © — Política de Privacidad · Términos y Condiciones
       </div>
       <Mensaje mensaje={mensaje} />
     </>
